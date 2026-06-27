@@ -7,6 +7,7 @@
  * speculation.
  */
 
+import type { ApiProvider } from './apiProvider.js';
 import type { TeamProvider } from './teamProvider.js';
 
 // ── Normalized Events (all provider types produce these) ──────
@@ -136,3 +137,6 @@ export interface HookProvider {
 
 // TODO(provider type taxonomy): FileProvider (polling-only CLIs) and StreamProvider
 // (push-based external services) will be added alongside the first real second provider
+
+/** Union of all provider types. */
+export type Provider = HookProvider | ApiProvider;

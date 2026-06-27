@@ -52,6 +52,12 @@ export interface WorkspaceFolder {
   path: string;
 }
 
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: number;
+}
+
 interface ExtensionMessageState {
   agents: number[];
   selectedAgent: number | null;
@@ -72,6 +78,9 @@ interface ExtensionMessageState {
   hooksEnabled: boolean;
   setHooksEnabled: (v: boolean) => void;
   hooksInfoShown: boolean;
+  hooksOnlyAgents: Set<number>;
+  chatMessages: Record<number, ChatMessage[]>;
+  sendChatMessage: (agentId: number, content: string) => void;
 }
 
 function saveAgentSeats(os: OfficeState): void {
@@ -103,6 +112,10 @@ export function useExtensionMessages(
   >();
   const [workspaceFolders, setWorkspaceFolders] = useState<WorkspaceFolder[]>([]);
   const [externalAssetDirectories, setExternalAssetDirectories] = useState<string[]>([]);
+  const [hooksOnlyAgents, setHooksOnlyAgents] = useState<Set<number>>(new Set());
+  const [chatMessages, setChatMessages] = useState<Record<number, ChatMessage[]>>({});
+  const chatMessagesRef = useRef(chatMessages);
+  chatMessagesRef.current = chatMessages;
   const [lastSeenVersion, setLastSeenVersion] = useState('');
   const [extensionVersion, setExtensionVersion] = useState('');
   const [watchAllSessions, setWatchAllSessions] = useState(false);
@@ -171,9 +184,13 @@ export function useExtensionMessages(
           onLayoutLoaded?.(os.getLayout());
         }
         // Add buffered agents now that layout (and seats) are correct
+        console.log(
+          `[Webview] layoutLoaded: adding ${pendingAgents.length} pending agents, os.characters.size=${os.characters.size}`,
+        );
         for (const p of pendingAgents) {
           os.addAgent(p.id, p.palette, p.hueShift, p.seatId, true, p.folderName);
         }
+        console.log(`[Webview] after addAgent: os.characters.size=${os.characters.size}`);
         pendingAgents = [];
         layoutReadyRef.current = true;
         setLayoutReady(true);
@@ -190,7 +207,11 @@ export function useExtensionMessages(
         const teammateName = msg.teammateName as string | undefined;
         const teammateParentId = msg.parentAgentId as number | undefined;
         const teamName = msg.teamName as string | undefined;
+        const hooksOnly = msg.hooksOnly as boolean | undefined;
         setAgents((prev) => (prev.includes(id) ? prev : [...prev, id]));
+        if (hooksOnly) {
+          setHooksOnlyAgents((prev) => new Set(prev).add(id));
+        }
         // Don't auto-select teammates (keep focus on lead)
         if (!isTeammate) {
           setSelectedAgent(id);
@@ -246,6 +267,10 @@ export function useExtensionMessages(
           { palette?: number; hueShift?: number; seatId?: string }
         >;
         const folderNames = (msg.folderNames || {}) as Record<number, string>;
+        const hooksOnly = (msg.hooksOnlyAgents || {}) as Record<number, boolean>;
+        console.log(
+          `[Webview] existingAgents: ids=${JSON.stringify(incoming)}, hooksOnly=${JSON.stringify(hooksOnly)}`,
+        );
         // Buffer agents — they'll be added in layoutLoaded after seats are built
         for (const id of incoming) {
           const m = meta[id];
@@ -257,6 +282,27 @@ export function useExtensionMessages(
             folderName: folderNames[id],
           });
         }
+        console.log(
+          `[Webview] pendingAgents count=${pendingAgents.length}, layoutReady=${layoutReadyRef.current}`,
+        );
+        // If layout is already ready, add agents immediately (existingAgents arrives after layoutLoaded)
+        if (layoutReadyRef.current && pendingAgents.length > 0) {
+          for (const p of pendingAgents) {
+            os.addAgent(p.id, p.palette, p.hueShift, p.seatId, true, p.folderName);
+          }
+          console.log(
+            `[Webview] existingAgents: added ${pendingAgents.length} agents immediately, os.characters.size=${os.characters.size}`,
+          );
+          pendingAgents = [];
+        }
+        // Track hooksOnly agents from existingAgents
+        setHooksOnlyAgents((prev) => {
+          const next = new Set(prev);
+          for (const id of incoming) {
+            if (hooksOnly[id]) next.add(id);
+          }
+          return next;
+        });
         setAgents((prev) => {
           const ids = new Set(prev);
           const merged = [...prev];
@@ -361,6 +407,9 @@ export function useExtensionMessages(
           }
           return { ...prev, [id]: status };
         });
+        console.log(
+          `[Webview] agentStatus: id=${id}, status=${status}, active=${status === 'active'}`,
+        );
         os.setAgentActive(id, status === 'active');
         if (status === 'waiting') {
           os.showWaitingBubble(id, msg.awaitingInput === true);
@@ -553,6 +602,25 @@ export function useExtensionMessages(
       } else if (msg.type === 'agentTokenUsage') {
         const id = msg.id as number;
         os.setAgentTokens(id, msg.inputTokens as number, msg.outputTokens as number);
+      } else if (msg.type === 'agentChatText') {
+        const id = msg.id as number;
+        const text = msg.text as string;
+        setChatMessages((prev) => {
+          const msgs = prev[id] ?? [];
+          const lastMsg = msgs[msgs.length - 1];
+          // Accumulate streaming text into the last assistant message
+          if (lastMsg && lastMsg.role === 'assistant') {
+            return {
+              ...prev,
+              [id]: [...msgs.slice(0, -1), { ...lastMsg, content: lastMsg.content + text }],
+            };
+          }
+          // Start a new assistant message
+          return {
+            ...prev,
+            [id]: [...msgs, { role: 'assistant', content: text, timestamp: Date.now() }],
+          };
+        });
       }
     };
     const unsubscribe = transport.onMessage(handler);
@@ -560,6 +628,22 @@ export function useExtensionMessages(
     return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getOfficeState]);
+
+  const sendChatMessage = (agentId: number, content: string) => {
+    // Add user message to local state
+    const userMsg: ChatMessage = { role: 'user', content, timestamp: Date.now() };
+    setChatMessages((prev) => ({
+      ...prev,
+      [agentId]: [...(prev[agentId] ?? []), userMsg],
+    }));
+    // Send to server
+    transport.send({ type: 'sendAgentMessage', id: agentId, content });
+  };
+
+  // Listen for assistant text streaming (onMessage callback from API provider)
+  // We handle this by watching agentStatus changes: when status goes active->waiting,
+  // the assistant response is complete. For streaming text, we need a new message type.
+  // For now, we add a placeholder that gets filled when the turn ends.
 
   return {
     agents,
@@ -581,5 +665,8 @@ export function useExtensionMessages(
     hooksEnabled,
     setHooksEnabled,
     hooksInfoShown,
+    hooksOnlyAgents,
+    chatMessages,
+    sendChatMessage,
   };
 }

@@ -12,6 +12,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+import type { ApiProvider } from '../../core/src/apiProvider.js';
 import type { HookProvider } from '../../core/src/provider.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import { DismissalTracker } from './dismissalTracker.js';
@@ -190,6 +191,15 @@ export class AgentRuntime {
     this.hookEventHandler.handleEvent(providerId, event as HookEvent);
   }
 
+  /** Route a normalized AgentEvent from an ApiProvider. */
+  handleNormalizedEvent(
+    providerId: string,
+    sessionId: string,
+    event: import('../../core/src/provider.js').AgentEvent,
+  ): void {
+    this.hookEventHandler.handleNormalizedEvent(providerId, sessionId, event);
+  }
+
   /** Register an agent with the hook event handler for session->agent mapping. */
   registerAgent(sessionId: string, agentId: number): void {
     this.hookEventHandler.registerAgent(sessionId, agentId);
@@ -198,6 +208,90 @@ export class AgentRuntime {
   /** Unregister an agent from the hook event handler. */
   unregisterAgent(sessionId: string): void {
     this.hookEventHandler.unregisterAgent(sessionId);
+  }
+
+  // ── API agent lifecycle ──
+
+  /**
+   * Create an agent managed by an ApiProvider (e.g., OpenRouter).
+   * The agent has hooksOnly=true and no JSONL file — all state comes
+   * from the provider's event emissions.
+   */
+  createApiAgent(
+    provider: ApiProvider,
+    cwd: string,
+    onMessage?: (text: string) => void,
+  ): { agentId: number; sessionId: string } {
+    const agentId = this.store.nextAgentId.current++;
+    let resolvedSessionId = '';
+    const store = this.store;
+    const sessionId = provider.startSession({
+      cwd,
+      onEvent: (event) => {
+        this.handleNormalizedEvent(provider.id, resolvedSessionId, event);
+      },
+      onMessage: (text) => {
+        // Forward streaming text to webview
+        store.broadcast({
+          type: 'agentChatText',
+          id: agentId,
+          text,
+        });
+        onMessage?.(text);
+      },
+    });
+    resolvedSessionId = sessionId;
+
+    const agent: AgentState = {
+      id: agentId,
+      sessionId,
+      terminalRef: undefined,
+      isExternal: true,
+      projectDir: cwd,
+      jsonlFile: '',
+      fileOffset: 0,
+      lineBuffer: '',
+      activeToolIds: new Set(),
+      activeToolStatuses: new Map(),
+      activeToolNames: new Map(),
+      activeSubagentToolIds: new Map(),
+      activeSubagentToolNames: new Map(),
+      backgroundAgentToolIds: new Set(),
+      isWaiting: true,
+      permissionSent: false,
+      hadToolsInTurn: false,
+      lastDataAt: Date.now(),
+      linesProcessed: 0,
+      seenUnknownRecordTypes: new Set(),
+      hookDelivered: false,
+      hooksOnly: true,
+      providerId: provider.id,
+      inputTokens: 0,
+      outputTokens: 0,
+    };
+
+    this.store.set(agentId, agent);
+    this.registerAgent(sessionId, agentId);
+    this.store.persist();
+
+    // Emit sessionStart after agent is registered so handleNormalizedEvent can find it
+    this.handleNormalizedEvent(provider.id, sessionId, {
+      kind: 'sessionStart',
+      source: provider.id,
+    });
+
+    // Mark agent as waiting (idle) so the character starts wandering immediately
+    this.store.broadcast({
+      type: 'agentStatus',
+      id: agentId,
+      status: 'waiting',
+      awaitingInput: true,
+    });
+
+    console.log(
+      `[Pixel Agents] API agent ${agentId} created (provider=${provider.id}, session=${sessionId.slice(0, 12)}...)`,
+    );
+    return { agentId, sessionId };
   }
 
   // ── Agent removal (shared cleanup) ──

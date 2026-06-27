@@ -5,6 +5,7 @@ import * as crypto from 'crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import Fastify from 'fastify';
 
+import type { ApiProvider } from '../../core/src/apiProvider.js';
 import type { AgentRuntime } from './agentRuntime.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import type { AssetCache, SetHooksEnabledSideEffect } from './clientMessageHandler.js';
@@ -34,6 +35,10 @@ export interface HttpServerOptions {
   onHookEvent?: (providerId: string, event: Record<string, unknown>) => void;
   /** Invoked when setHooksEnabled is toggled via WebSocket. Standalone installs/uninstalls hooks here. */
   onSetHooksEnabled?: SetHooksEnabledSideEffect;
+  /** Optional API provider for direct LLM calls (e.g., OpenRouter). */
+  apiProvider?: ApiProvider;
+  /** Map of agent IDs to their API session IDs. */
+  apiSessions?: Map<number, string>;
 }
 
 /** Result of createHttpServer(). */
@@ -188,6 +193,8 @@ function registerWebSocketRoute(app: FastifyInstance, options: HttpServerOptions
           runtime: options.runtime,
           cache: options.assetCache ?? null,
           onSetHooksEnabled: options.onSetHooksEnabled,
+          apiProvider: options.apiProvider,
+          apiSessions: options.apiSessions,
         });
       } catch {
         // Malformed JSON, ignore

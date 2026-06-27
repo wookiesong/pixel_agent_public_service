@@ -34,7 +34,8 @@ export type ServerMessage =
   | SettingsLoaded
   | ExternalAssetDirectoriesUpdated
   | WorkspaceFolders
-  | AgentDiagnostics;
+  | AgentDiagnostics
+  | AgentChatText;
 
 export type ClientMessage =
   | WebviewReady
@@ -54,7 +55,8 @@ export type ClientMessage =
   | OpenSessionsFolder
   | AddExternalAssetDirectory
   | RemoveExternalAssetDirectory
-  | RequestDiagnostics;
+  | RequestDiagnostics
+  | SendAgentMessage;
 
 export interface ProviderCapabilities {
   type: 'providerCapabilities';
@@ -85,6 +87,7 @@ export interface ExistingAgents {
   agentMeta: Record<string, AgentSeatMeta>;
   folderNames: Record<string, string>;
   externalAgents: Record<string, boolean>;
+  hooksOnlyAgents?: Record<string, boolean>;
 }
 
 export interface AgentSeatMeta {
@@ -279,6 +282,12 @@ export interface AgentDiagnostics {
   agents: Record<string, any>[];
 }
 
+export interface AgentChatText {
+  type: 'agentChatText';
+  id: number;
+  text: string;
+}
+
 export interface WebviewReady {
   type: 'webviewReady';
 }
@@ -367,4 +376,10 @@ export interface RemoveExternalAssetDirectory {
 
 export interface RequestDiagnostics {
   type: 'requestDiagnostics';
+}
+
+export interface SendAgentMessage {
+  type: 'sendAgentMessage';
+  id: number;
+  content: string;
 }

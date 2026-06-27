@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toMajorMinor } from './changelogData.js';
 import { BottomToolbar } from './components/BottomToolbar.js';
 import { ChangelogModal } from './components/ChangelogModal.js';
+import { ChatPanel } from './components/ChatPanel.js';
 import { DebugView } from './components/DebugView.js';
 import { EditActionBar } from './components/EditActionBar.js';
 import { MigrationNotice } from './components/MigrationNotice.js';
@@ -81,6 +82,9 @@ function App() {
     hooksEnabled,
     setHooksEnabled,
     hooksInfoShown,
+    hooksOnlyAgents,
+    chatMessages,
+    sendChatMessage,
   } = useExtensionMessages(getOfficeState, editor.setLastSavedLayout, isEditDirty);
 
   // Show migration notice once layout reset is detected
@@ -262,6 +266,21 @@ function App() {
             onCloseAgent={handleCloseAgent}
             alwaysShowOverlay={alwaysShowOverlay}
           />
+
+          {/* Chat panel for API agents — show immediately, no click needed */}
+          {hooksOnlyAgents.size > 0 &&
+            (() => {
+              const apiAgentId = agents.find((id) => hooksOnlyAgents.has(id)) ?? selectedAgent;
+              if (apiAgentId === null || apiAgentId === undefined) return null;
+              return (
+                <ChatPanel
+                  agentId={apiAgentId}
+                  messages={chatMessages[apiAgentId] ?? []}
+                  onSend={sendChatMessage}
+                  isWaiting={agentStatuses[apiAgentId] === 'active'}
+                />
+              );
+            })()}
         </>
       ) : (
         <DebugView

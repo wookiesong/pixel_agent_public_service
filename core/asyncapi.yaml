@@ -113,6 +113,8 @@ components:
         - $ref: '#/components/schemas/WorkspaceFolders'
         # Diagnostics
         - $ref: '#/components/schemas/AgentDiagnostics'
+        # API agent chat
+        - $ref: '#/components/schemas/AgentChatText'
       discriminator: type
 
     ClientMessage:
@@ -135,6 +137,7 @@ components:
         - $ref: '#/components/schemas/AddExternalAssetDirectory'
         - $ref: '#/components/schemas/RemoveExternalAssetDirectory'
         - $ref: '#/components/schemas/RequestDiagnostics'
+        - $ref: '#/components/schemas/SendAgentMessage'
       discriminator: type
 
     # ── Server message variants ────────────────────────────────────
@@ -225,6 +228,11 @@ components:
         externalAgents:
           type: object
           description: Map of agent ID (string) to external flag.
+          additionalProperties:
+            type: boolean
+        hooksOnlyAgents:
+          type: object
+          description: Map of agent ID (string) to hooksOnly flag (API-managed agents).
           additionalProperties:
             type: boolean
 
@@ -656,6 +664,19 @@ components:
           items:
             type: object
 
+    AgentChatText:
+      description: Streaming text chunk from an API agent's response.
+      type: object
+      additionalProperties: false
+      required: [type, id, text]
+      properties:
+        type:
+          const: agentChatText
+        id:
+          type: integer
+        text:
+          type: string
+
     # ── Client message variants ────────────────────────────────────
 
     WebviewReady:
@@ -842,6 +863,19 @@ components:
       properties:
         type:
           const: requestDiagnostics
+
+    SendAgentMessage:
+      description: Send a chat message to an API agent.
+      type: object
+      additionalProperties: false
+      required: [type, id, content]
+      properties:
+        type:
+          const: sendAgentMessage
+        id:
+          type: integer
+        content:
+          type: string
 
     # ── Supporting schemas ─────────────────────────────────────────
 

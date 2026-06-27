@@ -760,4 +760,54 @@ export class HookEventHandler {
   dispose(): void {
     this.sessionRouter.dispose();
   }
+
+  /**
+   * Process an already-normalized AgentEvent from an ApiProvider.
+   * Skips the normalizeHookEvent step since API providers produce
+   * AgentEvent objects directly.
+   */
+  handleNormalizedEvent(_providerId: string, sessionId: string, event: AgentEvent): void {
+    if (this.provider.protocolVersion !== HookEventHandler.SUPPORTED_PROTOCOL_VERSION) {
+      return;
+    }
+
+    // Resolve agent by session ID
+    let agentId = this.sessionRouter.resolve(sessionId);
+    if (agentId === undefined) {
+      for (const [id, agent] of this.agents) {
+        if (agent.sessionId === sessionId) {
+          this.registerAgent(agent.sessionId, id);
+          agentId = id;
+          break;
+        }
+      }
+    }
+    if (agentId === undefined) return;
+
+    const agent = this.agents.get(agentId);
+    if (!agent) return;
+
+    agent.hookDelivered = true;
+
+    switch (event.kind) {
+      case 'sessionStart':
+        // Already handled by createApiAgent
+        return;
+      case 'sessionEnd':
+        return this.handleSessionEnd(event, agent, agentId);
+      case 'toolStart':
+        return this.handlePreToolUse(event, agent, agentId);
+      case 'toolEnd':
+        return this.handlePostToolUse(agent, agentId);
+      case 'turnEnd':
+        return this.handleStop(agent, agentId, event.awaitingInput === true);
+      case 'permissionRequest':
+        return this.handlePermissionRequest(agent, agentId);
+      case 'subagentStart':
+      case 'subagentEnd':
+      case 'subagentTurnEnd':
+      case 'progress':
+        return;
+    }
+  }
 }

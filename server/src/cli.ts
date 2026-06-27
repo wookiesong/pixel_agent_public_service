@@ -8,6 +8,10 @@
  * Each connecting WebSocket client receives the full state on webviewReady.
  */
 
+import * as dotenv from 'dotenv';
+
+dotenv.config({ override: true });
+
 import * as path from 'path';
 
 import { AgentRuntime } from './agentRuntime.js';
@@ -22,7 +26,7 @@ import {
 } from './assetLoader.js';
 import type { AssetCache } from './clientMessageHandler.js';
 import { FileStateAdapter } from './fileStateAdapter.js';
-import { claudeProvider, copyHookScript } from './providers/index.js';
+import { claudeProvider, copyHookScript, openRouterProvider } from './providers/index.js';
 import { PixelAgentsServer } from './server.js';
 
 // ── Argument parsing ──────────────────────────────────────────
@@ -92,6 +96,19 @@ async function main(): Promise<void> {
     // Create runtime first (before server.start, so we can pass it in)
     const runtime = new AgentRuntime(store, claudeProvider);
 
+    // ── OpenRouter API agent (optional) ──
+    const apiSessions = new Map<number, string>();
+    if (openRouterProvider.isConfigured()) {
+      const cwd = process.cwd();
+      const { agentId, sessionId } = runtime.createApiAgent(openRouterProvider, cwd, (text) => {
+        console.log(
+          `[OpenRouter] Response: ${text.slice(0, 100)}${text.length > 100 ? '...' : ''}`,
+        );
+      });
+      apiSessions.set(agentId, sessionId);
+      console.log(`[Pixel Agents] OpenRouter agent created (id=${agentId})`);
+    }
+
     // Wire hook events: HTTP POST -> runtime -> hookEventHandler -> agents
     server.onHookEvent((providerId, event) => {
       runtime.handleHookEvent(providerId, event);
@@ -124,6 +141,8 @@ async function main(): Promise<void> {
       staticDir,
       assetCache,
       onSetHooksEnabled,
+      apiProvider: openRouterProvider.isConfigured() ? openRouterProvider : undefined,
+      apiSessions,
     });
     currentConfig = { port: config.port, token: config.token };
 
@@ -131,26 +150,27 @@ async function main(): Promise<void> {
     runtime.hooksEnabled.current = adapter.getSetting('pixel-agents.hooksEnabled', true);
     runtime.watchAllSessions.current = adapter.getSetting('pixel-agents.watchAllSessions', false);
 
-    // Install hooks on startup if the persisted setting says so
-    if (runtime.hooksEnabled.current) {
-      try {
-        await claudeProvider.installHooks(`http://127.0.0.1:${config.port}`, config.token);
-        copyHookScript(distRoot);
-        console.log('[Pixel Agents] Hooks installed');
-      } catch (err) {
-        console.error('[Pixel Agents] Failed to install hooks:', err);
+    // Claude Code hooks + session scanning: only when API provider is NOT configured
+    if (!openRouterProvider.isConfigured()) {
+      if (runtime.hooksEnabled.current) {
+        try {
+          await claudeProvider.installHooks(`http://127.0.0.1:${config.port}`, config.token);
+          copyHookScript(distRoot);
+          console.log('[Pixel Agents] Hooks installed');
+        } catch (err) {
+          console.error('[Pixel Agents] Failed to install hooks:', err);
+        }
       }
-    }
 
-    // Start scanning for external sessions (Claude running in user's terminal)
-    const cwd = process.cwd();
-    const dirs = claudeProvider.getSessionDirs?.(cwd);
-    if (dirs && dirs[0]) {
-      const projectDir = dirs[0];
-      console.log(`[Pixel Agents] Scanning project dir: ${projectDir}`);
-      runtime.startProjectScan(projectDir);
-      runtime.startExternalScanning(projectDir);
-      runtime.startStaleCheck();
+      const cwd = process.cwd();
+      const dirs = claudeProvider.getSessionDirs?.(cwd);
+      if (dirs && dirs[0]) {
+        const projectDir = dirs[0];
+        console.log(`[Pixel Agents] Scanning project dir: ${projectDir}`);
+        runtime.startProjectScan(projectDir);
+        runtime.startExternalScanning(projectDir);
+        runtime.startStaleCheck();
+      }
     }
 
     console.log(`\n  Pixel Agents server running at http://${args.host}:${config.port}\n`);

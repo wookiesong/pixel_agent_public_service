@@ -1,3 +1,4 @@
+import type { ApiProvider } from '../../core/src/apiProvider.js';
 import type { AgentRuntime } from './agentRuntime.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import type { LoadedAssets, LoadedCharacterSprites, LoadedPetSprites } from './assetLoader.js';
@@ -26,6 +27,10 @@ export interface ClientMessageContext {
   cache: AssetCache | null;
   /** Install/uninstall hooks side effect. Needs server url+token known only to cli.ts. */
   onSetHooksEnabled?: SetHooksEnabledSideEffect;
+  /** Optional API provider for direct LLM calls. */
+  apiProvider?: ApiProvider;
+  /** Map of agent IDs to their API session IDs. */
+  apiSessions?: Map<number, string>;
 }
 
 // ── Setting key constants (mirror adapters/vscode/constants.ts) ──
@@ -100,6 +105,22 @@ export function handleClientMessage(
     case 'setHooksInfoShown':
       adapter?.setSetting(KEY_HOOKS_INFO_SHOWN, true);
       break;
+
+    case 'sendAgentMessage': {
+      const agentId = msg.id as number;
+      const content = msg.content as string;
+      if (!content || !ctx.apiProvider || !ctx.apiSessions) break;
+      const sessionId = ctx.apiSessions.get(agentId);
+      if (!sessionId) {
+        console.error(`[Pixel Agents] No API session for agent ${agentId}`);
+        break;
+      }
+      // Send message asynchronously — don't block the WebSocket handler
+      void ctx.apiProvider.sendMessage(sessionId, content).catch((err) => {
+        console.error(`[Pixel Agents] API message error:`, err);
+      });
+      break;
+    }
 
     case 'addExternalAssetDirectory': {
       const newPath = msg.path as string | undefined;
@@ -202,6 +223,7 @@ function handleWebviewReady(send: WsSend, ctx: ClientMessageContext): void {
   const agentIds: number[] = [];
   const folderNames: Record<number, string> = {};
   const externalAgents: Record<number, boolean> = {};
+  const hooksOnlyAgents: Record<number, boolean> = {};
   for (const [id, agent] of store) {
     agentIds.push(id);
     if (agent.folderName) {
@@ -209,6 +231,9 @@ function handleWebviewReady(send: WsSend, ctx: ClientMessageContext): void {
     }
     if (agent.isExternal) {
       externalAgents[id] = true;
+    }
+    if (agent.hooksOnly) {
+      hooksOnlyAgents[id] = true;
     }
   }
   const seats = adapter?.loadSeats() ?? {};
@@ -218,5 +243,6 @@ function handleWebviewReady(send: WsSend, ctx: ClientMessageContext): void {
     agentMeta: seats,
     folderNames,
     externalAgents,
+    hooksOnlyAgents,
   });
 }
