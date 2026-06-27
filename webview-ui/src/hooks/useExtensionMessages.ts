@@ -243,8 +243,11 @@ export function useExtensionMessages(
             ch.teamName = teamName ?? parentCh?.teamName;
             ch.agentName = teammateName;
           }
-        } else {
+        } else if (layoutReadyRef.current) {
           os.addAgent(id, undefined, undefined, undefined, undefined, folderName);
+        } else {
+          // Buffer agent until layout is loaded (seats map is populated)
+          pendingAgents.push({ id, folderName });
         }
         saveAgentSeats(os);
       } else if (msg.type === 'agentClosed') {
