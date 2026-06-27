@@ -35,7 +35,8 @@ export type ServerMessage =
   | ExternalAssetDirectoriesUpdated
   | WorkspaceFolders
   | AgentDiagnostics
-  | AgentChatText;
+  | AgentChatText
+  | SampleComplaints;
 
 export type ClientMessage =
   | WebviewReady
@@ -56,7 +57,8 @@ export type ClientMessage =
   | AddExternalAssetDirectory
   | RemoveExternalAssetDirectory
   | RequestDiagnostics
-  | SendAgentMessage;
+  | SendAgentMessage
+  | RequestSamples;
 
 export interface ProviderCapabilities {
   type: 'providerCapabilities';
@@ -288,6 +290,17 @@ export interface AgentChatText {
   text: string;
 }
 
+export interface SampleComplaints {
+  type: 'sampleComplaints';
+  complaints: AnonymousSchema_177[];
+}
+
+export interface AnonymousSchema_177 {
+  id: string;
+  title: string;
+  body: string;
+}
+
 export interface WebviewReady {
   type: 'webviewReady';
 }
@@ -382,4 +395,8 @@ export interface SendAgentMessage {
   type: 'sendAgentMessage';
   id: number;
   content: string;
+}
+
+export interface RequestSamples {
+  type: 'requestSamples';
 }

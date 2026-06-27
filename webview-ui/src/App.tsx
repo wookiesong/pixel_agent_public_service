@@ -84,6 +84,7 @@ function App() {
     hooksInfoShown,
     hooksOnlyAgents,
     folderNames,
+    sampleComplaints,
     chatMessages,
     sendChatMessage,
   } = useExtensionMessages(getOfficeState, editor.setLastSavedLayout, isEditDirty);
@@ -277,6 +278,7 @@ function App() {
                 <ChatPanel
                   agentIds={apiAgentIds}
                   folderNames={folderNames}
+                  sampleComplaints={sampleComplaints}
                   chatMessages={chatMessages}
                   agentStatuses={agentStatuses}
                   onSend={sendChatMessage}

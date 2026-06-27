@@ -4,6 +4,7 @@ import type { AgentStateStore } from './agentStateStore.js';
 import type { LoadedAssets, LoadedCharacterSprites, LoadedPetSprites } from './assetLoader.js';
 import { readConfig, writeConfig } from './configPersistence.js';
 import { readLayoutFromFile, writeLayoutToFile } from './layoutPersistence.js';
+import { getComplaintSamples } from './providers/api/openrouter/complaintData.js';
 import { claudeProvider } from './providers/index.js';
 
 type WsSend = (message: Record<string, unknown>) => void;
@@ -115,10 +116,25 @@ export function handleClientMessage(
         console.error(`[Pixel Agents] No API session for agent ${agentId}`);
         break;
       }
+      // Set agent active so character goes to desk and types
+      store.broadcast({ type: 'agentStatus', id: agentId, status: 'active' });
       // Send message asynchronously — don't block the WebSocket handler
       void ctx.apiProvider.sendMessage(sessionId, content).catch((err) => {
         console.error(`[Pixel Agents] API message error:`, err);
       });
+      break;
+    }
+
+    case 'requestSamples': {
+      void getComplaintSamples()
+        .then((complaints) => {
+          if (complaints.length > 0) {
+            store.broadcast({ type: 'sampleComplaints', complaints });
+          }
+        })
+        .catch((err) => {
+          console.error('[Pixel Agents] Failed to load sample complaints:', err);
+        });
       break;
     }
 

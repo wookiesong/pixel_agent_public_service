@@ -58,6 +58,12 @@ export interface ChatMessage {
   timestamp: number;
 }
 
+export interface ComplaintSample {
+  id: string;
+  title: string;
+  body: string;
+}
+
 interface ExtensionMessageState {
   agents: number[];
   selectedAgent: number | null;
@@ -80,6 +86,7 @@ interface ExtensionMessageState {
   hooksInfoShown: boolean;
   hooksOnlyAgents: Set<number>;
   folderNames: Record<number, string>;
+  sampleComplaints: ComplaintSample[];
   chatMessages: Record<number, ChatMessage[]>;
   sendChatMessage: (agentId: number, content: string) => void;
 }
@@ -115,6 +122,7 @@ export function useExtensionMessages(
   const [externalAssetDirectories, setExternalAssetDirectories] = useState<string[]>([]);
   const [hooksOnlyAgents, setHooksOnlyAgents] = useState<Set<number>>(new Set());
   const [folderNames, setFolderNames] = useState<Record<number, string>>({});
+  const [sampleComplaints, setSampleComplaints] = useState<ComplaintSample[]>([]);
   const [chatMessages, setChatMessages] = useState<Record<number, ChatMessage[]>>({});
   const chatMessagesRef = useRef(chatMessages);
   chatMessagesRef.current = chatMessages;
@@ -634,10 +642,17 @@ export function useExtensionMessages(
             [id]: [...msgs, { role: 'assistant', content: text, timestamp: Date.now() }],
           };
         });
+      } else if (msg.type === 'sampleComplaints') {
+        const complaints = msg.complaints as ComplaintSample[];
+        if (Array.isArray(complaints)) {
+          setSampleComplaints(complaints);
+        }
       }
     };
     const unsubscribe = transport.onMessage(handler);
     transport.send({ type: 'webviewReady' });
+    // Request sample complaints for the selector
+    transport.send({ type: 'requestSamples' });
     return unsubscribe;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getOfficeState]);
@@ -680,6 +695,7 @@ export function useExtensionMessages(
     hooksInfoShown,
     hooksOnlyAgents,
     folderNames,
+    sampleComplaints,
     chatMessages,
     sendChatMessage,
   };

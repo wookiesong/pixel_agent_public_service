@@ -115,6 +115,8 @@ components:
         - $ref: '#/components/schemas/AgentDiagnostics'
         # API agent chat
         - $ref: '#/components/schemas/AgentChatText'
+        # Complaint pipeline
+        - $ref: '#/components/schemas/SampleComplaints'
       discriminator: type
 
     ClientMessage:
@@ -138,6 +140,7 @@ components:
         - $ref: '#/components/schemas/RemoveExternalAssetDirectory'
         - $ref: '#/components/schemas/RequestDiagnostics'
         - $ref: '#/components/schemas/SendAgentMessage'
+        - $ref: '#/components/schemas/RequestSamples'
       discriminator: type
 
     # ── Server message variants ────────────────────────────────────
@@ -876,6 +879,37 @@ components:
           type: integer
         content:
           type: string
+
+    SampleComplaints:
+      description: Sample complaints loaded from xlsx for the complaint selector.
+      type: object
+      additionalProperties: false
+      required: [type, complaints]
+      properties:
+        type:
+          const: sampleComplaints
+        complaints:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title, body]
+            properties:
+              id:
+                type: string
+              title:
+                type: string
+              body:
+                type: string
+
+    RequestSamples:
+      description: Client requests sample complaints from xlsx.
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          const: requestSamples
 
     # ── Supporting schemas ─────────────────────────────────────────
 
