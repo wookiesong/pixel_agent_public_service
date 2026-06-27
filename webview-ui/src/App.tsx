@@ -83,6 +83,7 @@ function App() {
     setHooksEnabled,
     hooksInfoShown,
     hooksOnlyAgents,
+    folderNames,
     chatMessages,
     sendChatMessage,
   } = useExtensionMessages(getOfficeState, editor.setLastSavedLayout, isEditDirty);
@@ -270,14 +271,15 @@ function App() {
           {/* Chat panel for API agents — show immediately, no click needed */}
           {hooksOnlyAgents.size > 0 &&
             (() => {
-              const apiAgentId = agents.find((id) => hooksOnlyAgents.has(id)) ?? selectedAgent;
-              if (apiAgentId === null || apiAgentId === undefined) return null;
+              const apiAgentIds = agents.filter((id) => hooksOnlyAgents.has(id));
+              if (apiAgentIds.length === 0) return null;
               return (
                 <ChatPanel
-                  agentId={apiAgentId}
-                  messages={chatMessages[apiAgentId] ?? []}
+                  agentIds={apiAgentIds}
+                  folderNames={folderNames}
+                  chatMessages={chatMessages}
+                  agentStatuses={agentStatuses}
                   onSend={sendChatMessage}
-                  isWaiting={agentStatuses[apiAgentId] === 'active'}
                 />
               );
             })()}

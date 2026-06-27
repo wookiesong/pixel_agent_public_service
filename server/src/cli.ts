@@ -12,6 +12,7 @@ import * as dotenv from 'dotenv';
 
 dotenv.config({ override: true });
 
+import * as fs from 'fs';
 import * as path from 'path';
 
 import { AgentRuntime } from './agentRuntime.js';
@@ -26,6 +27,7 @@ import {
 } from './assetLoader.js';
 import type { AssetCache } from './clientMessageHandler.js';
 import { FileStateAdapter } from './fileStateAdapter.js';
+import { COMPLAINT_AGENTS } from './providers/api/openrouter/complaintPrompts.js';
 import { claudeProvider, copyHookScript, openRouterProvider } from './providers/index.js';
 import { PixelAgentsServer } from './server.js';
 
@@ -96,17 +98,44 @@ async function main(): Promise<void> {
     // Create runtime first (before server.start, so we can pass it in)
     const runtime = new AgentRuntime(store, claudeProvider);
 
-    // ── OpenRouter API agent (optional) ──
+    // ── OpenRouter API agent(s) (optional) ──
     const apiSessions = new Map<number, string>();
     if (openRouterProvider.isConfigured()) {
       const cwd = process.cwd();
-      const { agentId, sessionId } = runtime.createApiAgent(openRouterProvider, cwd, (text) => {
-        console.log(
-          `[OpenRouter] Response: ${text.slice(0, 100)}${text.length > 100 ? '...' : ''}`,
-        );
-      });
-      apiSessions.set(agentId, sessionId);
-      console.log(`[Pixel Agents] OpenRouter agent created (id=${agentId})`);
+      const isComplaintMode =
+        process.env.COMPLAINT_MODE === 'true' ||
+        fs.existsSync(path.join(cwd, '민원에이전트자료.xlsx'));
+
+      if (isComplaintMode) {
+        // Create 4 complaint pipeline agents
+        for (const agentConfig of COMPLAINT_AGENTS) {
+          const { agentId, sessionId } = runtime.createApiAgent(
+            openRouterProvider,
+            cwd,
+            (text) => {
+              console.log(
+                `[${agentConfig.label}] Response: ${text.slice(0, 80)}${text.length > 80 ? '...' : ''}`,
+              );
+            },
+            agentConfig.systemPrompt,
+            agentConfig.toolNames,
+            agentConfig.label,
+          );
+          apiSessions.set(agentId, sessionId);
+          console.log(
+            `[Pixel Agents] Complaint agent "${agentConfig.label}" created (id=${agentId})`,
+          );
+        }
+      } else {
+        // Single generic agent
+        const { agentId, sessionId } = runtime.createApiAgent(openRouterProvider, cwd, (text) => {
+          console.log(
+            `[OpenRouter] Response: ${text.slice(0, 100)}${text.length > 100 ? '...' : ''}`,
+          );
+        });
+        apiSessions.set(agentId, sessionId);
+        console.log(`[Pixel Agents] OpenRouter agent created (id=${agentId})`);
+      }
     }
 
     // Wire hook events: HTTP POST -> runtime -> hookEventHandler -> agents

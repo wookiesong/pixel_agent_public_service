@@ -221,6 +221,9 @@ export class AgentRuntime {
     provider: ApiProvider,
     cwd: string,
     onMessage?: (text: string) => void,
+    systemPrompt?: string,
+    toolNames?: string[],
+    folderName?: string,
   ): { agentId: number; sessionId: string } {
     const agentId = this.store.nextAgentId.current++;
     let resolvedSessionId = '';
@@ -239,6 +242,8 @@ export class AgentRuntime {
         });
         onMessage?.(text);
       },
+      systemPrompt,
+      toolNames,
     });
     resolvedSessionId = sessionId;
 
@@ -266,6 +271,7 @@ export class AgentRuntime {
       hookDelivered: false,
       hooksOnly: true,
       providerId: provider.id,
+      folderName,
       inputTokens: 0,
       outputTokens: 0,
     };

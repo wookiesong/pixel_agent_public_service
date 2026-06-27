@@ -19,6 +19,8 @@ export interface ApiProvider {
     cwd: string;
     onEvent: (event: AgentEvent) => void;
     onMessage?: (text: string) => void;
+    systemPrompt?: string;
+    toolNames?: string[];
   }): string;
 
   /** Send a user message and run the conversation loop until the model responds. */

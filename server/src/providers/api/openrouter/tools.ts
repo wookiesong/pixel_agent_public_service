@@ -8,6 +8,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { promisify } from 'util';
 
+import { findSimilar } from './similarity.js';
 import type { ToolDefinition } from './types.js';
 
 const execAsync = promisify(execCb);
@@ -110,7 +111,30 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'SearchSimilar',
+      description:
+        'Search for similar complaints using TF-IDF cosine similarity. Returns top-K most similar complaints from the database.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Complaint title to search for' },
+          body: { type: 'string', description: 'Complaint body text to search for' },
+          top_k: { type: 'number', description: 'Number of results to return (default 3)' },
+        },
+        required: ['title', 'body'],
+      },
+    },
+  },
 ];
+
+// ── Tool filtering ───────────────────────────────────────────
+
+export function getToolDefinitions(names: string[]): ToolDefinition[] {
+  return TOOL_DEFINITIONS.filter((t) => names.includes(t.function.name));
+}
 
 // ── Tool execution ───────────────────────────────────────────
 
@@ -135,6 +159,8 @@ export async function executeTool(
         return await execGlob(input, cwd);
       case 'Grep':
         return await execGrep(input, cwd);
+      case 'SearchSimilar':
+        return await execSearchSimilar(input);
       default:
         return `Error: Unknown tool "${name}"`;
     }
@@ -212,4 +238,18 @@ async function execGrep(input: Record<string, unknown>, cwd: string): Promise<st
     { cwd, timeout: 10_000 },
   );
   return stdout.trim() || '(no matches)';
+}
+
+async function execSearchSimilar(input: Record<string, unknown>): Promise<string> {
+  const title = (input.title as string) ?? '';
+  const body = (input.body as string) ?? '';
+  const topK = (input.top_k as number) ?? 3;
+
+  const xlsxPath =
+    process.env.COMPLAINT_DATA_PATH ?? path.join(process.cwd(), '민원에이전트자료.xlsx');
+
+  const results = await findSimilar(title, body, topK, xlsxPath);
+  if (results.length === 0) return 'No similar complaints found.';
+
+  return JSON.stringify(results, null, 2);
 }

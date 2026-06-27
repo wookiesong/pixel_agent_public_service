@@ -42,6 +42,8 @@ class OpenRouterProvider implements ApiProvider {
     cwd: string;
     onEvent: (event: AgentEvent) => void;
     onMessage?: (text: string) => void;
+    systemPrompt?: string;
+    toolNames?: string[];
   }): string {
     const sessionId = `openrouter-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -52,6 +54,8 @@ class OpenRouterProvider implements ApiProvider {
       cwd: opts.cwd,
       onEvent: opts.onEvent,
       onMessage: opts.onMessage,
+      systemPrompt: opts.systemPrompt,
+      toolNames: opts.toolNames,
     });
 
     this.conversations.set(sessionId, conversation);

@@ -12,7 +12,7 @@ import {
   OPENROUTER_DEFAULT_MODEL,
   OPENROUTER_MAX_TOKENS,
 } from './constants.js';
-import { executeTool, TOOL_DEFINITIONS } from './tools.js';
+import { executeTool, getToolDefinitions, TOOL_DEFINITIONS } from './tools.js';
 import type { ChatMessage, ToolCall } from './types.js';
 
 const debug = process.env.PIXEL_AGENTS_DEBUG !== '0';
@@ -27,6 +27,8 @@ export class OpenRouterConversation {
   private cwd: string;
   private onEvent: (event: AgentEvent) => void;
   private onMessage?: (text: string) => void;
+  private systemPrompt?: string;
+  private toolNames?: string[];
 
   /** Counter for generating unique tool IDs. */
   private toolIdCounter = 0;
@@ -38,6 +40,8 @@ export class OpenRouterConversation {
     cwd: string;
     onEvent: (event: AgentEvent) => void;
     onMessage?: (text: string) => void;
+    systemPrompt?: string;
+    toolNames?: string[];
   }) {
     this.endpoint = opts.endpoint || OPENROUTER_DEFAULT_ENDPOINT;
     this.model = opts.model || OPENROUTER_DEFAULT_MODEL;
@@ -45,6 +49,8 @@ export class OpenRouterConversation {
     this.cwd = opts.cwd;
     this.onEvent = opts.onEvent;
     this.onMessage = opts.onMessage;
+    this.systemPrompt = opts.systemPrompt;
+    this.toolNames = opts.toolNames;
   }
 
   /** Run the conversation loop with a new user message. */
@@ -158,8 +164,10 @@ export class OpenRouterConversation {
 
     const body = {
       model: this.model,
-      messages: this.messages,
-      tools: TOOL_DEFINITIONS,
+      messages: this.systemPrompt
+        ? [{ role: 'system' as const, content: this.systemPrompt }, ...this.messages]
+        : this.messages,
+      tools: this.toolNames ? getToolDefinitions(this.toolNames) : TOOL_DEFINITIONS,
       stream: true,
       max_tokens: OPENROUTER_MAX_TOKENS,
     };

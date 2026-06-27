@@ -79,6 +79,7 @@ interface ExtensionMessageState {
   setHooksEnabled: (v: boolean) => void;
   hooksInfoShown: boolean;
   hooksOnlyAgents: Set<number>;
+  folderNames: Record<number, string>;
   chatMessages: Record<number, ChatMessage[]>;
   sendChatMessage: (agentId: number, content: string) => void;
 }
@@ -113,6 +114,7 @@ export function useExtensionMessages(
   const [workspaceFolders, setWorkspaceFolders] = useState<WorkspaceFolder[]>([]);
   const [externalAssetDirectories, setExternalAssetDirectories] = useState<string[]>([]);
   const [hooksOnlyAgents, setHooksOnlyAgents] = useState<Set<number>>(new Set());
+  const [folderNames, setFolderNames] = useState<Record<number, string>>({});
   const [chatMessages, setChatMessages] = useState<Record<number, ChatMessage[]>>({});
   const chatMessagesRef = useRef(chatMessages);
   chatMessagesRef.current = chatMessages;
@@ -212,6 +214,9 @@ export function useExtensionMessages(
         if (hooksOnly) {
           setHooksOnlyAgents((prev) => new Set(prev).add(id));
         }
+        if (folderName) {
+          setFolderNames((prev) => ({ ...prev, [id]: folderName }));
+        }
         // Don't auto-select teammates (keep focus on lead)
         if (!isTeammate) {
           setSelectedAgent(id);
@@ -266,8 +271,16 @@ export function useExtensionMessages(
           number,
           { palette?: number; hueShift?: number; seatId?: string }
         >;
-        const folderNames = (msg.folderNames || {}) as Record<number, string>;
+        const folderNamesMap = (msg.folderNames || {}) as Record<number, string>;
         const hooksOnly = (msg.hooksOnlyAgents || {}) as Record<number, boolean>;
+        // Track folder names for complaint agent tab labels
+        setFolderNames((prev) => {
+          const next = { ...prev };
+          for (const id of incoming) {
+            if (folderNamesMap[id]) next[id] = folderNamesMap[id];
+          }
+          return next;
+        });
         console.log(
           `[Webview] existingAgents: ids=${JSON.stringify(incoming)}, hooksOnly=${JSON.stringify(hooksOnly)}`,
         );
@@ -279,7 +292,7 @@ export function useExtensionMessages(
             palette: m?.palette,
             hueShift: m?.hueShift,
             seatId: m?.seatId,
-            folderName: folderNames[id],
+            folderName: folderNamesMap[id],
           });
         }
         console.log(
@@ -666,6 +679,7 @@ export function useExtensionMessages(
     setHooksEnabled,
     hooksInfoShown,
     hooksOnlyAgents,
+    folderNames,
     chatMessages,
     sendChatMessage,
   };
